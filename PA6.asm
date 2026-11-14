@@ -1,17 +1,14 @@
 
-TITLE PA5.asm
+TITLE PA6.asm
 
 Comment @
 Luca Pendlton
-10/28/26
-PA5
+11/03/26
+PA6
 Description: Menu-based program that accepts user input and performs the following functions:
-1. Enter a string
-2. Convert the string to lower case.
-3. Remove all non-alphabetic characters from the string. 
-4. Is the string a palindrome?
-5. Print the string.
-6. Exit
+1. Find all prime numbers between 0 and an input 
+2. Find the GCD of two numbers
+3. Exit
 @
 
 
@@ -23,11 +20,10 @@ ClearECX textequ <mov ecx, 0>
 ClearEDX textequ <mov edx, 0>
 ClearESI textequ <mov esi, 0>
 ClearEDI textequ <mov edi, 0>
-maxLength = 51d
 
-
-GCD PROTO, Numerator:word, Denominator:word
+GCD PROTO, Numerator:sword, Denominator:sword
 FindPrimes PROTO, primeArray:ptr byte, upperBound:dword
+PrintResults PROTO, primeArray: ptr byte, upperBound:word, numPrimes:word
 
 .data
 menuPrompt byte 'MAIN MENU', 0Ah, 0Dh,
@@ -36,6 +32,9 @@ menuPrompt byte 'MAIN MENU', 0Ah, 0Dh,
 '2. Find the GCD of two numbers: ', 0Ah, 0Dh,
 '3. Exit: ', 0Ah, 0Dh, 0h
 
+; GCD menu stuff.
+GCDPrompt byte "Enter a non-zero number between -10000 and 10000: ", 0
+GCDErr byte "Invalid number.", 0Ah, 0Dh, 0
 GCDinfo byte "Number #1", 9h, "Number #2", 9h, "GCD", 09h, "GCD Prime?", 0Ah, 0Dh,
 '---------------------------------------------------', 0Ah, 0Dh, 0
 
@@ -43,43 +42,74 @@ GCDinfo byte "Number #1", 9h, "Number #2", 9h, "GCD", 09h, "GCD Prime?", 0Ah, 0D
 bitArr byte 625 dup(0) ; 10000 / 2 = 5000 (only odd numbers) 5000 / 8 = 625 (bytes)
 
 errormessage byte 'Invalid menu selection. Please try again.', 0Ah, 0Dh, 0h
-userSelection word 0h
-userSecondSelection word 0h
+userSelection sword 0h
+userSecondSelection sword 0h
 .code 
 
 main PROC
 
 menustart:
+  ; Initial menu
   call clrscr
   mov edx, offset menuPrompt
   call WriteString
-  call GetInt
+  call ReadDec
   mov userSelection, ax
 
+; Sieve
 opt1:
   cmp userSelection, 1
   jne opt2
-  call GetInt
+  Call MainMenu ; Menu screen for the seive
+  jmp menustart
 
+; GCD
 opt2:
   cmp userSelection, 2 
   jne opt3 
-  call GetInt
+
+  ; Prompting for first number
+  call clrscr
+  mov edx, offset GCDPrompt 
+  call WriteString 
+  call ReadInt
+  call clrscr
+
+  ; Checking if valid
+  cmp eax, 10000 
+  jg opt2Err 
+  cmp eax, 0 
+  je opt2Err 
+  cmp eax, -10000
+  jl opt2Err
   mov userSelection, ax
-  call GetInt
+
+  ; Prompting for second number
+  call WriteString 
+  call ReadInt
+  call clrscr
+
+  ; Checking if valid
+  cmp eax, 10000 
+  jg opt2Err 
+  cmp eax, 0 
+  je opt2Err 
+  cmp eax, -10000
+  jl opt2Err
   mov userSecondSelection, ax
 
-  ; Outputting the menu for into before calling the function
+  ; Outputting the menu before calling the function (it's easier this way when 
+  ; it has to be recursive)
   mov edx, offset GCDinfo 
   call WriteString
-  movzx eax, userSelection
-  call WriteDec
-  mov eax, 9h
+  movsx eax, userSelection
+  call WriteInt
+  mov eax, 9h ; Tab character
   call WriteChar
   call WriteChar
-  movzx eax, userSecondSelection
-  call WriteDec
-  mov eax, 9h
+  movsx eax, userSecondSelection
+  call WriteInt
+  mov eax, 9h ; Tab character
   call WriteChar
   call WriteChar
 
@@ -87,6 +117,12 @@ opt2:
   INVOKE GCD, userSelection, userSecondSelection
   call waitmsg
   jmp menustart
+
+opt2Err:
+  mov edx, offset GCDErr 
+  call WriteString 
+  call waitmsg 
+  jmp opt2
 
 opt3:
   cmp userSelection, 3 
@@ -107,7 +143,7 @@ quit:
 main ENDP
 ;// ---------------------------------------------------------------------------------
 ;// GetInt
-;// Description:	Prompts the user for an unsigned integer and stores it in EAX
+;// Description:	Prompts the user for an unsigned integer between 2-10000 and stores it in EAX
 ;// Receives:		Nothing
 ;// Returns:		user input integer in EAX
 ;// Requires:		Nothing
@@ -143,12 +179,12 @@ ret
 
 GetInt endp
 
-GCD PROC, Numerator:word, Denominator:word
+GCD PROC, Numerator:sword, Denominator:sword
 ; Finds the greatest common denominator of two decimal numbers
 ; Recieves: Two unsigned integers from INVOKE
 ; Returns: eax, greatest common denominator 
 ;-------------------------
-LOCAL NextDenominator:word, NextNumerator:word
+LOCAL NextDenominator:sword, NextNumerator:sword
 
 .data 
 
@@ -160,10 +196,15 @@ no byte "No", 0Ah, 0Dh, 0
   ClearEBX
 
   ; Order doesn't matter here
-  mov ax, Numerator
-  mov bx, Denominator
-  
+  movsx eax, Numerator
+  movsx ebx, Denominator
+  ; If negative, make positive
+  cmp eax, 0
+  jnl bypassNegation
+  neg eax
+
   ; Recursive solution 
+bypassNegation:
   cmp ebx, 0
   jnz GCDStart
 
@@ -171,7 +212,7 @@ no byte "No", 0Ah, 0Dh, 0
   call WriteDec
   mov eax, 9h
   call WriteChar
-  movzx eax, Numerator
+  movsx eax, Numerator
 
   ; Make sure it's not even
   ror eax,1 
@@ -188,7 +229,7 @@ no byte "No", 0Ah, 0Dh, 0
   ; Find the prime of said GCD 
   ClearEDX
   mov esi, offset bitArr
-  mov ax, Numerator
+  movzx eax, Numerator
   mov ebx, 8
   shr eax, 1
   dec eax
@@ -215,7 +256,7 @@ GCDBaseCaseEnd:
 
 GCDStart:
   ClearEDX
-  div ebx 
+  idiv ebx 
 
   ; Moving denominator into numerator
   mov NextNumerator, bx
@@ -233,7 +274,7 @@ GCD ENDP
 FindPrimes PROC, primeArray:ptr byte, upperBound:dword
 ; Finds all the primes from 3 - a given number
 ; Recieves: an upperBound number on the stack, an (limit/2)/8 byte array of zeros offset on the stack
-; Returns: nothing, outputs primes to the screen 
+; Returns: number of primes found in eax
 ; INFO: Each number from 3 up to 10000 has it's own bit. This bit is found by dividing
 ; the current number by 2 (eliminating evens), dividing by 8 (eax holds the byte), 
 ; and rotating right by edx - 1 (remainder holds the bit location). this allows our 
@@ -243,9 +284,11 @@ FindPrimes PROC, primeArray:ptr byte, upperBound:dword
 ; procedure is too large.
 ;-------------------------
 
-LOCAL currentLocation:dword, multLocation:dword
+LOCAL currentLocation:dword, multLocation:dword, numPrimes:dword
 
 .code 
+  mov eax, 1 ; Set the number of primes to 1 (including 2)
+  mov numPrimes, eax
   mov esi, primeArray
   mov currentLocation, 3 ; Initial start location
   mov ecx, upperBound
@@ -275,6 +318,7 @@ LOCAL currentLocation:dword, multLocation:dword
     jnz PrimeOuterLoopEnd ; Skip if is one
     
     ; Print 
+    inc numPrimes
     mov eax, currentLocation
     ; call WriteDec 
     ; call Crlf
@@ -328,7 +372,138 @@ LOCAL currentLocation:dword, multLocation:dword
     jmp PrimeOuterLoop
 
   PrimeLoopEnd:
+    mov eax, numPrimes
     ret
 FindPrimes ENDP
+
+;-------------------------
+PrintResults PROC, primeArray:ptr byte, upperBound:word, numPrimes:word
+; Prints the results of the FindPrimes procedure 
+; Requires: The offset of the primeArray on the stack, the upper bound on the stack, 
+; the number of primes on the stack
+; Returns: Nothing, outputs to the screen 
+;-------------------------
+LOCAL currentLocation:dword, numOutputs:dword
+.data 
+results1 byte "There are ", 0
+results2 byte " primes between 2 and n (n = ", 0
+results3 byte ")", 0Ah, 0Dh, "--------------------------------------------", 0Ah, 0Dh, 0
+TAB = 9h
+.code 
+  ; Output priming 
+  mov eax, 0 
+  mov numOutputs, eax
+  ; Output the strings first 
+  mov edx, offset results1 ; There are
+  call WriteString 
+  movzx eax, numPrimes  ; x
+  call WriteDec
+  mov edx, offset results2 ; primes between 2 and n ( n = 
+  call WriteString 
+  movzx eax, upperBound ; n
+  mov edx, offset results3 ; ) \n --------------
+  call WriteDec 
+  call WriteString
+
+  ; Output just 2 
+  mov eax, 2 
+  call WriteDec 
+  mov eax, TAB 
+  call WriteChar
+  inc numOutputs
+  
+  ; Actuall looping
+  mov esi, primeArray
+  mov currentLocation, 3 ; Initial start location
+  movzx ecx, upperBound
+  sub ecx, 1
+  shr ecx, 1 ; Divide by two since all bits are odd numbers
+
+OutputPrimesLoop:
+  ; Get current number
+  mov eax, currentLocation
+  shr eax, 1 ; Divide by 2 
+
+  ; Divide by 8 and find remainder and result for shift position and array position
+  ClearEDX
+  push ecx ; Pushed because ecx must be used for rotate instructions
+  mov ebx, 8
+  dec eax ; Decrement so 3 -> 0, 5 -> 1, 7 -> 2, etc
+  div ebx
+
+  ; Output a newline if more than 7 chars output
+  push eax ; out of registers and I need registers for cmp
+  mov eax, numOutputs 
+  cmp eax, 7
+  jne bypassNewline 
+  
+  ; Sets num outputs to zero and prints a newline 
+  mov eax, 0 
+  mov numOutputs, eax 
+  call crlf
+
+bypassNewline:
+  pop eax
+  ; Find the location in the bitmask
+  movzx ebx, byte ptr [esi + eax]
+  mov ecx, edx
+  ror ebx, cl  ; move the bit representing the current number as the lsb
+  test ebx, 1 ; Check if the bit is one
+  pushfd 
+  rol ebx, cl ; repair the current number
+  popfd
+  jnz OutputPrimesLoopEnd ; Skip if is one
+  
+  ; Print
+  mov eax, currentLocation
+  call WriteDec
+  mov eax, TAB 
+  call WriteChar 
+  inc numOutputs
+
+OutputPrimesLoopEnd:
+  pop ecx
+
+  ; Increment to the next number in the sequence
+  mov eax, currentLocation 
+  add eax, 2 
+  mov currentLocation, eax 
+  loop OutputPrimesLoop
+  
+
+  call crlf
+  ret
+
+PrintResults ENDP
+
+;-------------------------
+MainMenu PROC 
+; Asks the user for a number for the sieve and asks if they want to continue 
+; receives: nothing 
+; returns: nothing, outputs menu prompts to the screen
+;-------------------------
+.data 
+  returnQuestion byte "Would you like to continue? [y]: ", 0
+.code 
+PrimeMenuStart:
+  call clrscr
+  call GetInt
+  mov userSelection, ax
+  INVOKE FindPrimes, offset bitArr, eax
+  INVOKE PrintResults, offset bitArr, userSelection, ax
+  call waitmsg
+  call clrscr
+  mov edx, offset returnQuestion 
+  call WriteString 
+  call ReadChar 
+  cmp al, 'y'
+  je PrimeMenuStart 
+  cmp al, 'Y'
+  je PrimeMenuStart
+
+  ret 
+
+
+MainMenu ENDP
 
 END main
