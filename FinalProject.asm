@@ -231,6 +231,7 @@ CheckBoard PROC, board: ptr byte, player: byte
 ; Recieves: The offset of the board and the current player on the stack. 
 ; Returns: eax with 1 = victory, 0 = loss, 2 = draw.
 ;---------------------------------- 
+LOCAL diagOffset:byte
   mov esi, board
   mov ecx, 8 ; loop counter
 
@@ -310,6 +311,7 @@ BypassEDXIncRow:
   ; set the offset for checking each chip, but this needs to be alternated
   ; uses an exor to change how much needs to be added
   mov ebx, 3
+  mov diagOffset, bl
   ; counts the index if esi. If the index is even (0, 2, 4, 6) it will xor ebx
   ; with 00000110b to alternate between 3 and 5. This will check either right 
   ; diagonals when on the left half of the board, or left diagonals when on 
@@ -322,28 +324,39 @@ CheckDiags:
   mov edx, 0 ; number of player chips counted
 
   ; Checks if eax is even to alternate index offset
+  mov bl, diagOffset
+  push eax
   test eax, 1
-  jnz CheckDiagChip
-  xor ebx, 00000110b ; alternates between + 3 and + 5
+  jnz BypassXorDiagOffset ; bypass the xoring of ebx
 
+  xor ebx, 00000110b ; alternates between + 3 and + 5
+  mov diagOffset, bl
+
+BypassXorDiagOffset:
+  clearEBX
 ; Internal loop for checking each chip
 CheckDiagChip:
-  mov dl, [esi + ebx]
-  cmp dl, player
+  mov al, [esi + ebx]
+  cmp al, player
+  call dumpregs
   jne BypassEDXIncDiag
   inc edx
 
 BypassEDXIncDiag:
+  add bl, diagOffset
   loop CheckDiagChip
 
+  ; restore diag offset, outer loop, and index counter
+  mov bl, diagOffset
+  pop eax
+  pop ecx
   ; move to next index
   inc esi
   inc eax
-  ; restore outer loop
-  pop ecx
 
   ; Checks if edx = 3
   cmp edx, 3 
+  call dumpregs
   je victory
 
   loop CheckDiags
