@@ -21,6 +21,7 @@ ClearESI textequ <mov esi, 0>
 ClearEDI textequ <mov edi, 0>
 
 ROWSIZE = 4
+COLSIZE = 4
 
 PrintBoard PROTO, board:ptr byte
 PlayColumn PROTO, board:ptr byte, player:byte
@@ -36,6 +37,7 @@ gameBoard byte 0, 0, 0, 0,
 currentPlayer byte ?
 
 VictoryMessage byte "Victory!",0
+drawMessage byte "draw",0
 .code 
 main PROC
 
@@ -54,6 +56,8 @@ PlayGame:
   INVOKE CheckBoard, offset gameboard, currentPlayer
   cmp eax, 1
   je playerVictory
+  cmp eax, 2 
+  je playerDraw
 
   ; Switch between 1 and 2
   mov al, currentPlayer
@@ -61,10 +65,16 @@ PlayGame:
   mov currentPlayer, al
   jmp PlayGame
 
-  playerVictory:
+playerDraw:
+    mov edx, offset drawMessage
+    call WriteString
+    jmp EndProgram
+    
+playerVictory:
     mov edx, offset victoryMessage
     call WriteString
   
+EndProgram:
   exit 
 main ENDP
 
@@ -338,7 +348,6 @@ BypassXorDiagOffset:
 CheckDiagChip:
   mov al, [esi + ebx]
   cmp al, player
-  call dumpregs
   jne BypassEDXIncDiag
   inc edx
 
@@ -356,11 +365,28 @@ BypassEDXIncDiag:
 
   ; Checks if edx = 3
   cmp edx, 3 
-  call dumpregs
   je victory
 
   loop CheckDiags
 
+  ; boilerplate for draw check loop
+  mov ecx, ROWSIZE * COLSIZE
+  mov esi, board
+  ClearEAX
+
+; Fairly simple loop. If any tile is zero, jump to the end. Otherwise loop. 
+; Falls through to the draw case, which has been labled, even if there are no 
+; jumps to it
+
+CheckDraw:
+  mov bl, [esi]
+  cmp bl, 0 
+  je EndCheckBoard
+  inc esi 
+  loop CheckDraw
+  
+draw:
+  mov eax, 2 ; two is the return value for draw 
   jmp EndCheckBoard
 
 victory:
