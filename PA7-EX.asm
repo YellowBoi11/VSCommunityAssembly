@@ -1,12 +1,14 @@
-TITLE PA7.asm
+TITLE PA7-EX.asm
 
 Comment @
 Luca Pendlton
 11/16/26
 PA6
 Description: Menu-based game where you must guess a word or all the letters in 
-the word with only 5 letter guesses and 3 word guesses. Has the following 
-options:
+the word with only 5 letter guesses and 3 word guesses. It is reall just 
+hangman. I also decided to do the extra credit for reading from a file and 
+displaying the guessed letters (though I did not check if the user is guessing
+an existing, already guessed letter). Has the following options:
 1. Guess A Letter 
 2. Guess A Word
 3. Quit
@@ -24,7 +26,7 @@ ClearEDI textequ <mov edi, 0>
 
 GenerateWord PROTO, stringWord:ptr byte, shownWord:ptr byte
 
-GuessLetter PROTO, stringWord:ptr byte, shownWord:ptr byte
+GuessLetter PROTO, stringWord:ptr byte, shownWord:ptr byte, guessedLetters:ptr byte
 
 GuessWord PROTO, stringWord:ptr byte
 
@@ -44,9 +46,11 @@ menuPrompt byte 'MAIN MENU', 0Ah, 0Dh,
 '2. Guess a word', 0Ah, 0Dh,
 '3. Exit', 0Ah, 0Dh, 0Ah, 0Dh, 0h
 
-victoryMessage byte "Congradulations! You won! The word was ", 0
+victoryMessage byte "Congratulations! You won! The word was ", 0
 lossMessage byte "You lost. The word was ", 0
 guessesMessage byte " guesses remaining.", 0Ah, 0Dh, 0
+guessedLettersMessage byte "Letters Guessed: ",0
+guessedLetters byte 6 dup(0)
 outOfGuessesMessage byte "No more of those guesses remaining", 0Ah, 0Dh, 0
 errormessage byte 'Invalid menu selection. Please try again.', 0Ah, 0Dh, 0h
 userSelection byte 0h
@@ -70,6 +74,7 @@ main PROC
     ; Set the arrays to nullterm on restart
     INVOKE ClearArr, addr wordArr
     INVOKE ClearArr, addr shownArr
+    INVOKE ClearArr, addr guessedLetters
 
     ; Set guesses to their normal values 
     mov al, 3 
@@ -102,6 +107,13 @@ main PROC
     call WriteString 
     call crlf
 
+    ; Show the guessed letters
+    mov edx, offset guessedLettersMessage
+    call WriteString
+    mov edx, offset guessedLetters
+    call WriteString
+    call crlf
+
     ; Get the option from the user 
     call ReadDec
     mov userSelection, al
@@ -122,7 +134,7 @@ main PROC
 
     ; Decrement letter guesses
     dec letterGuesses
-    INVOKE guessLetter, addr wordArr, addr shownArr
+    INVOKE guessLetter, addr wordArr, addr shownArr, addr guessedLetters
 
     ; Check if the strings are equal, and jump to victory if they are
     cmp eax, 1
@@ -229,83 +241,34 @@ ClearArr ENDP
 
 ;-------------------------
 GenerateWord PROC, stringWord:ptr byte, shownWord: ptr byte
-; Generates and fills a random word from a whole host of potential words. 
+; Generates and fills a random word from a whole host of potential words in a 
+; file. A maximum buffer size of 500
 ; Receives: the address of the word, and the address of the showable word on 
 ; the stack 
 ; returns: nothing, sets the stringWord to whatever word is generated, and the
 ; apropriate amount of underscores 
+; NOTES: I tried to do this with a local (hence the existing lea instructions).
+; it seems to corrupt my terminal when regenerating the string. So I settled 
+; for wordBuffer in .data rather than as a local. The string is read from a 
+; csv file to separate the words with commas. Using .while (which is sooooo
+; much easier btw) to iterate until encountering the ascii ',' 2Ch. This allows
+; the wordds to be any size, and work reliably.
 ;-------------------------
+BUFFSIZE = 500
 .data 
-possibleWords byte "APPLE", 0,
-                   "ARCHITECTURE", 0,
-                   "ASSEMBLE", 0,
-                   "ASSEMBLY", 0,
-                   "BOOK", 0,
-                   "BUG", 0,
-                   "CABINET", 0,
-                   "CODING", 0,
-                   "COMPUTER", 0,
-                   "CONDUCT", 0,
-                   "DARKNESS", 0,
-                   "DESIGN", 0,
-                   "DIGITAL", 0,
-                   "DOGGY", 0,
-                   "ESSENTIAL", 0,
-                   "FINAL", 0,
-                   "GEOMETRY", 0,
-                   "GIANT", 0,
-                   "GRAD", 0,
-                   "GRADE", 0,
-                   "HANGMAN", 0,
-                   "HEARSE", 0,
-                   "HEARS", 0,
-                   "HELLO", 0,
-                   "HOARSE", 0,
-                   "HORSE", 0,
-                   "INSTRUMENT", 0,
-                   "KITTY", 0,
-                   "LANGUAGE", 0,
-                   "LINGUISTIC", 0,
-                   "MATHEMATICS", 0,
-                   "MEAT", 0,
-                   "MEOW", 0,
-                   "MINESTRONE", 0,
-                   "MISSISSIPPI", 0,
-                   "NEWS", 0,
-                   "NEWT", 0,
-                   "NOMENCLATURE", 0,
-                   "ORANGE", 0,
-                   "PARIS", 0,
-                   "PARISIAN", 0,
-                   "PASTE", 0,
-                   "PASTEL", 0,
-                   "PILOT", 0,
-                   "POSTAL", 0,
-                   "PROJECT", 0,
-                   "PROOF", 0,
-                   "SCIENCE", 0,
-                   "SCREEN", 0,
-                   "SEAT", 0,
-                   "SMELL", 0,
-                   "SMELT", 0,
-                   "SMILE", 0,
-                   "SMITE", 0,
-                   "SMOKE", 0,
-                   "SMOTE", 0,
-                   "SPELL", 0,
-                   "SPELT", 0,
-                   "SUGARY", 0,
-                   "SURREAL", 0,
-                   "TRAJECTORY", 0,
-                   "WATER", 0,
-                   "WOLF", 0,
-                   "WOOF", 0,
-                   "WYOMING", 0
-
+filename byte "PA7Primes.csv",0
+wordbuffer byte buffsize dup(0)
 .code
+  
+  ; Reading the number from a file
+  mov edx, offset filename
+  call openinputfile ; This is how you get the file "handle"? It's stored in eax
+  lea edx, wordBuffer
+  mov ecx, BUFFSIZE - 1 ; One less than the buffer
+  call readfromfile
 
   ; String initialization
-  mov esi, offset possibleWords
+  lea esi, wordBuffer
   mov edi, stringWord
   mov edx, shownWord
 
@@ -323,7 +286,7 @@ possibleWords byte "APPLE", 0,
 
 ; Iterates over the word until it hits nullterm to move onto the next
 ChooseWord:
-  .while byte ptr [esi] != 0
+  .while byte ptr [esi] != 2Ch
     inc esi
   .endw
 
@@ -336,7 +299,7 @@ PopulateWord:
   mov al, '_'
   
   ; iterate while not nullterm
-  .while byte ptr [esi] != 0
+  .while byte ptr [esi] != 2Ch
     movsb ; Move the char into edi
     mov byte ptr [edx], al ; move the underscore into edx
     inc edx
@@ -348,12 +311,13 @@ GenerateWord endp
 
 
 ;-------------------------
-GuessLetter PROC, stringWord:ptr byte, shownWord: ptr byte
+GuessLetter PROC, stringWord:ptr byte, shownWord:ptr byte, guessedLettersArr:ptr byte
 ; Prompts the user to guess a letter and compares it to every letter in 
 ; the stringWord. If it matches, sets the letter in the same position in 
 ; the shownWord to the letter
 ; Recieves: the offset of the stringword and offset of the shown word on the 
-; stack 
+; stack. Also recieves an offset to an array of characters on the stack as the
+; "Guessed Letters". Updates with a newly guessed letter.
 ; Returns: 1 in eax if the word is found, and 0 in eax if not.
 ;-------------------------
 LOCAL guessedLetter:byte
@@ -391,6 +355,18 @@ LOCAL guessedLetter:byte
 
   ; Compare the shown word and the shown word
   INVOKE CheckWord, stringWord, shownWord
+
+  ; Update the guessed letters array 
+  mov esi, guessedLettersArr
+
+  ; iterate until the end of the populated arr is reached.
+  .while byte ptr [esi] != 0
+    inc esi
+  .endw
+
+  mov al, guessedLetter
+
+  mov byte ptr [esi], al
 
   ret
 
@@ -442,7 +418,7 @@ call WriteString
 
 ; Read the string 
 mov edx, offset guessBuffer
-mov ecx, 15
+mov ecx, 14
 call ReadString
 
 ; Uppercase the string 
