@@ -9,7 +9,7 @@ can choose between playing two player, playing against a computer, or watching
 two computers duke it out. You get to choose what column you place your chip
 in. Getting three in a row is a victory!
 @
-
+; TODO: CREATE PlayColumnComputer proc!!!
 
 Include Irvine32.inc
 
@@ -25,21 +25,48 @@ COLSIZE = 4
 
 PrintBoard PROTO, board:ptr byte
 PlayColumn PROTO, board:ptr byte, player:byte
+PlayColumnComputer PROTO, board:ptr byte, player:byte
 CheckBoard PROTO, board:ptr byte, player:byte
+FullClearArr PROTO, arr:ptr byte, arrSize: dword
 
 .data 
 
-gameBoard byte 0, 0, 0, 0,
-               0, 0, 0, 0,
-               0, 0, 0, 0,
-               0, 0, 0, 0
+modeChoiceMessage byte "Welcome to Connect 3! How would you like to play?", 0Ah, 0Dh,
+                "1. PvP", 0Ah, 0Dh,
+                "2. PvC", 0Ah, 0Dh,
+                "3. CvC", 0Ah, 0Dh,
+                "4. Quit", 0Ah, 0Dh, 0
+
+modeChoice byte ?
+
+gameBoard byte 16 DUP(?)
+               
 
 currentPlayer byte ?
 
 VictoryMessage byte "Victory!",0
 drawMessage byte "draw",0
+computerThinkingMessage byte "Computer is thinking...", 0
 .code 
 main PROC
+restart:
+  ; Zero the game board fully
+  mov eax, COLSIZE * ROWSIZE
+  INVOKE FullClearArr, offset gameBoard, eax
+
+GameChoice:
+  ; Ask for game type 
+  mov edx, offset modeChoiceMessage
+  call WriteString
+  call ReadDec 
+  dec eax ; decrement it down to more easily work with 0-3 rather than 1-4
+
+  ; immediately loop if invalid number (unsigned, so greter than three is all that's needed)
+  cmp eax, 3 
+  ja GameChoice
+  je EndProgram
+
+  mov modeChoice, al
 
   ; Randomize the first player
   call randomize
@@ -50,7 +77,21 @@ main PROC
   inc al 
   mov currentPlayer, al
 
-PlayGame:
+  mov al, modeChoice
+
+  ; Skip if CVC
+  cmp al, 2 
+  je PlayGameComputer 
+
+  ; Skip if player two starts (jump right to Computer)
+  mov al, currentPlayer
+  call dumpregs
+  call waitmsg
+  cmp al, 2
+  je PlayGameComputer 
+
+PlayGamePlayer:
+  ; Print, Play, And Check the board for victory and draw
   INVOKE PrintBoard, offset gameBoard
   INVOKE PlayColumn, offset gameBoard, currentPlayer
   INVOKE CheckBoard, offset gameboard, currentPlayer
@@ -63,14 +104,47 @@ PlayGame:
   mov al, currentPlayer
   xor al, 00000011b ; switch between with an xor
   mov currentPlayer, al
-  jmp PlayGame
+
+  ; Checks if it's pvp, jump if so 
+  mov al, modeChoice
+  cmp al, 0 
+  je PlayGamePlayer
+
+PlayGameComputer:
+  ; Delay the computer for one second and print a thinking message
+  INVOKE PrintBoard, offset gameBoard
+  mov edx, offset computerThinkingMessage
+  call WriteString
+  mov eax, 1000
+  call Delay
+
+  ; Play And Check the board for victory and draw as the computer
+  INVOKE PlayColumnComputer, offset gameBoard, currentPlayer
+  INVOKE CheckBoard, offset gameboard, currentPlayer
+  cmp eax, 1
+  je playerVictory
+  cmp eax, 2 
+  je playerDraw
+  
+  ; Switch between 1 and 2
+  mov al, currentPlayer
+  xor al, 00000011b ; switch between with an xor
+  mov currentPlayer, al
+
+  ; Check if cvc, otherwise jump to PlayGamePlayer
+  mov al, modeChoice
+  cmp al, 2
+  jz PlayGameComputer
+  jmp PlayGamePlayer
 
 playerDraw:
+    INVOKE PrintBoard, offset gameBoard
     mov edx, offset drawMessage
     call WriteString
     jmp EndProgram
     
 playerVictory:
+    INVOKE PrintBoard, offset gameBoard
     mov edx, offset victoryMessage
     call WriteString
   
@@ -398,4 +472,67 @@ EndCheckBoard:
   ret
 CheckBoard ENDP
 
+;---------------------------------- 
+FullClearArr PROC, arr: ptr byte, arrSize: dword
+; Fully clears size number of elements in an array, sets them to 0/nullterminator
+; Recieves: The offset of the array and it's size on the stack
+; Returns: nothing. Empties the array
+;---------------------------------- 
+  
+  ; Array store, and loopsize
+  mov edi, arr 
+  mov al, 0 
+  mov ecx, arrSize
+
+  rep stosb
+
+  ret
+
+FullClearArr endp
+
+;---------------------------------- 
+PlayColumnComputer PROC, board: ptr byte, player: byte
+; Randomly places a chip in the valid bottom row of a random column as a given 
+; player. Will generate another number if the column is invalid.
+; Recieves: A offset to a 4x4 2d matrix array,  player
+; Returns: nothing 
+;---------------------------------- 
+
+  ; Initialization of esi
+  mov esi, board 
+generatingColumn:
+
+  ; Generate a random number between 0-3 and increment
+  mov eax, 4
+  call RandomRange 
+  inc eax
+
+  ; Fix index
+  dec al
+
+  mov bl, byte ptr [esi + eax]
+
+  cmp bl, 0 
+  jne generatingColumn ; jump if the number in the column is anything other than 0
+
+  mov ecx, 4
+
+; Finds the proper row to place the chip in
+columnSelect:
+  add esi, eax 
+  mov al, 4
+
+  ; Doesnt matter on last iteration
+  mov bl, [esi + eax]
+  cmp bl, 0 
+  loopz columnSelect ; loops until zero
+
+  mov bl, player
+  mov byte ptr [esi], bl
+  jmp PlayColumnEnd
+
+PlayColumnEnd:
+  ret
+
+PlayColumnComputer ENDP
 end main
