@@ -44,12 +44,14 @@ gameBoard byte 16 DUP(?)
 
 currentPlayer byte ?
 
-VictoryMessage byte "Victory!",0
-drawMessage byte "draw",0
+VictoryMessage1 byte "Victory! Player ",0
+VictoryMessage2 byte " wins!", 0Ah, 0Dh, 0
+drawMessage byte "draw", 0Ah, 0Dh, 0
 computerThinkingMessage byte "Computer is thinking...", 0
 .code 
 main PROC
 restart:
+  call clrscr
   ; Zero the game board fully
   mov eax, COLSIZE * ROWSIZE
   INVOKE FullClearArr, offset gameBoard, eax
@@ -83,10 +85,12 @@ GameChoice:
   cmp al, 2 
   je PlayGameComputer 
 
+  ; Skip if PVP 
+  cmp al, 0 
+  je PlayGamePlayer
+
   ; Skip if player two starts (jump right to Computer)
   mov al, currentPlayer
-  call dumpregs
-  call waitmsg
   cmp al, 2
   je PlayGameComputer 
 
@@ -141,12 +145,19 @@ playerDraw:
     INVOKE PrintBoard, offset gameBoard
     mov edx, offset drawMessage
     call WriteString
-    jmp EndProgram
+    call waitmsg
+    jmp restart
     
 playerVictory:
     INVOKE PrintBoard, offset gameBoard
-    mov edx, offset victoryMessage
+    mov edx, offset victoryMessage1
     call WriteString
+    movzx eax, currentPlayer
+    call WriteDec
+    mov edx, offset victoryMessage2
+    call WriteString
+    call waitmsg
+    jmp restart
   
 EndProgram:
   exit 
