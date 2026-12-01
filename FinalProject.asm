@@ -31,6 +31,7 @@ FullClearArr PROTO, arr:ptr byte, arrSize: dword
 
 .data 
 
+badInputMessage byte "Invalid Input.", 0Ah, 0Dh, 0
 modeChoiceMessage byte "Welcome to Connect 3! How would you like to play?", 0Ah, 0Dh,
                 "1. PvP", 0Ah, 0Dh,
                 "2. PvC", 0Ah, 0Dh,
@@ -65,7 +66,7 @@ GameChoice:
 
   ; immediately loop if invalid number (unsigned, so greter than three is all that's needed)
   cmp eax, 3 
-  ja GameChoice
+  ja BadInput
   je EndProgram
 
   mov modeChoice, al
@@ -159,6 +160,14 @@ playerVictory:
     call waitmsg
     jmp restart
   
+; block to jump for when a bad input is entered in the GameChoice section 
+BadInput:
+  call clrscr 
+  mov edx, offset badInputMessage
+  call WriteString 
+  jmp GameChoice
+
+; End the program
 EndProgram:
   exit 
 main ENDP
@@ -172,10 +181,9 @@ PrintBoard PROC, board:ptr byte
 ;---------------------------------- 
 LOCAL currentIndex:byte
 .data 
-firstLines byte "  1   2   3   4  ", 0Ah, 0Dh,
-                "-----------------", 0
-spaces byte "   ", 0
-secondLines byte "-----------------", 0Ah, 0Dh, 0
+firstLine byte "   1     2     3     4  ", 0
+spaces byte "     ", 0
+secondLines byte "-------------------------", 0Ah, 0Dh, 0
 
 .code
   call clrscr
@@ -185,7 +193,7 @@ secondLines byte "-----------------", 0Ah, 0Dh, 0
   mov currentIndex, al
 
   ; Print out the first lines and |
-  mov edx, offset firstLines
+  mov edx, offset firstLine
   call WriteString
 
   ; This will stay in AL the whole time
@@ -210,6 +218,8 @@ BoardPrint:
   jne bypassNewline
 
   call crlf 
+  mov edx, offset secondLines
+  call WriteString
   call WriteChar 
 
 bypassNewLine:
