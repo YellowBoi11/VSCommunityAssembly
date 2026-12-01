@@ -33,9 +33,10 @@ FullClearArr PROTO, arr:ptr byte, arrSize: dword
 
 badInputMessage byte "Invalid Input.", 0Ah, 0Dh, 0
 modeChoiceMessage byte "Welcome to Connect 3! How would you like to play?", 0Ah, 0Dh,
-                "1. PvP", 0Ah, 0Dh,
-                "2. PvC", 0Ah, 0Dh,
-                "3. CvC", 0Ah, 0Dh,
+                "|---------- Game Modes ----------|", 0Ah, 0Dh,
+                "1. Player vs Player", 0Ah, 0Dh,
+                "2. Player vs Computer", 0Ah, 0Dh,
+                "3. Computer vs Computer", 0Ah, 0Dh,
                 "4. Quit", 0Ah, 0Dh, 0
 
 modeChoice byte ?
@@ -275,7 +276,8 @@ PlayColumn PROC, board: ptr byte, player: byte
 ; Returns: nothing 
 ;---------------------------------- 
 .data 
-  columnPromptMessage byte "Which column would you like to play [1 - 4]?", 0Ah, 0Dh, 0 
+  columnPromptMessage1 byte "Player ", 0
+  columnPromptMessage2 byte ", which column would you like to play [1 - 4]?", 0Ah, 0Dh, 0 
   columnInvalidMessage byte "Invalid column. Try again.", 0Ah, 0Dh, 0
 .code
 
@@ -284,7 +286,11 @@ PlayColumn PROC, board: ptr byte, player: byte
 columnPrompt:
 
   ; Ask user for number between 1 & 4
-  mov edx, offset columnPromptMessage
+  movzx eax, player
+  mov edx, offset columnPromptMessage1
+  call WriteString
+  call WriteDec 
+  mov edx, offset columnPromptMessage2
   call WriteString
   call ReadDec
 
